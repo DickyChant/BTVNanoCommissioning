@@ -62,6 +62,11 @@ from BTVNanoCommissioning.workflows.example import (
     NanoProcessor as ExampleProcessor,
 )
 
+## JetProbability calibration
+from BTVNanoCommissioning.workflows.JP_calib import (
+    NanoProcessor as JPCalibProcessor,
+)
+
 ## SFl DY+Jets
 from BTVNanoCommissioning.workflows.DY_sfl import (
     NanoProcessor as NegTagDYValidSFProcessor,
@@ -141,5 +146,8 @@ workflows["BTA"] = BTA_processor
 workflows["BTA_addPFMuons"] = partial(BTA_processor, addPFMuons=True)
 workflows["BTA_addAllTracks"] = partial(BTA_processor, addAllTracks=True)
 workflows["BTA_ttbar"] = BTA_ttbar_processor
+
+# JetProbability track-probability calibration
+workflows["JP_calib"] = JPCalibProcessor
 
 __all__ = ["workflows"]

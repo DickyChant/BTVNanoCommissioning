@@ -62,3 +62,16 @@ Run with the `BTA_addAllTracks` workflow to additionally include the `Tracks` co
 python runner.py --wf BTA_addAllTracks --json metadata/test_bta_run3.json --campaign Summer22EERun3 --isJERC
 ```
 
+
+### JP calibration - JetProbability track-probability templates
+
+`JP_calib` fills the JetProbability calibration directly from BTV PFNano (`NANO:@BTV`): per track category, the distribution of minus the 3D (and 2D) IP significance of negative-IP tracks in jets with $p_T > 10$ GeV and $|\eta| < 2.5$. The track selection follows the HiForest-based [trkProbCalibration](https://github.com/mandrenguyen/trkProbCalibration) macros, and the category assignment follows CMSSW `TrackClassFilter`. Data are unweighted and MC uses `genWeight`. A golden JSON is applied only if the campaign defines one: use a campaign name that is not configured (e.g. `Prompt26`) for data without a golden JSON yet, since a configured campaign from another year would mask out every run.
+
+```
+python runner.py --wf JP_calib --json metadata/my_jetmet.json --campaign Prompt26 --year 2026
+python scripts/jp_calib_to_root.py -i hists_JP_calib_my_jetmet/hists_JP_calib_my_jetmet.coffea -o calibeHistoWrite_Data2026C
+```
+
+The script writes `histoCat0`-`histoCat9` (10000 bins in [0, 50]), the layout read by `JPCalibHandler` (`src/BTVNanoCommissioning/data/JPCalib/<campaign>/`) and by `writeJPXmlFromHists.C`, which produces the XML for the `BTagTrackProbability3DRcd`/`2DRcd` conditions payloads. A `_2D.root` file is also written when the nano stores `JetPFCands_btagSip2dVal/Sig`.
+
+The nano must keep the IP columns at full precision: the default 10-bit mantissa of `JetConstituentTableProducer` is coarser than the 0.005-wide template bins. The 2D columns and the precision switch (`btagIPPrecision = -1`) come from a patched `JetConstituentTableProducer` (branch `jp_calib_nano_16_0_X` of `DickyChant/cmssw`).
