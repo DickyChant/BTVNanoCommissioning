@@ -106,6 +106,41 @@ def assign_category(p, abseta, nhits, npix, chi2, first_pixel):
     return cat
 
 
+def select_tracks(cand, minJetPt=10.0, maxJetAbsEta=2.5):
+    """JP calibration selection on JetPFCands (with ``.jet``/``.pf`` links).
+
+    Returns ``(in_jet, trk_sel, category)``: constituents of selected jets, tracks
+    passing the selection of fillJPHistosFromForest.C (trkProbCalibration), and the
+    JP category of each constituent (-1 if none). Candidates without track details
+    have trkPt = -1 and fail the pt > 1 cut.
+    """
+    jet, pf = cand.jet, cand.pf
+    in_jet = (abs(jet.eta) < maxJetAbsEta) & (jet.pt >= minJetPt)
+    deta = pf.eta - jet.eta
+    dphi = (pf.phi - jet.phi + np.pi) % (2 * np.pi) - np.pi
+    trk_sel = (
+        in_jet
+        & (pf.numberOfHits >= 8)
+        & (pf.numberOfPixelHits >= 2)
+        & (pf.trkPt > 1.0)
+        & (pf.trkChi2 < 5.0)
+        & (abs(cand.dxyFromPV) < 0.2)
+        & (abs(cand.dzFromPV) < 17.0)
+        & (cand.btagDecayLenVal < 5.0)
+        & (abs(cand.btagJetDistVal) < 0.07)
+        & (np.sqrt(deta**2 + dphi**2) < 0.3)
+    )
+    category = assign_category(
+        pf.trkP,
+        abs(pf.trkEta),
+        pf.numberOfHits,
+        pf.numberOfPixelHits,
+        pf.trkChi2,
+        pf.lostInnerHits == -1,  # valid hit in the first pixel barrel layer
+    )
+    return in_jet, trk_sel, category
+
+
 class NanoProcessor(processor.ProcessorABC):
     def __init__(
         self,
@@ -179,42 +214,17 @@ class NanoProcessor(processor.ProcessorABC):
             events, evw, cand = events[req_lumi], evw[req_lumi], cand[req_lumi]
         output["cutflow"]["lumimask"] += float(ak.sum(evw))
 
-        jet, pf = cand.jet, cand.pf
         w, _ = ak.broadcast_arrays(evw, cand.dxyFromPV)
 
         def count(mask, key):
             output["cutflow"][key] += float(ak.sum(w[mask]))
 
         count(ak.ones_like(cand.dxyFromPV, dtype=bool), "jetConstituents")
-        in_jet = (abs(jet.eta) < self.maxJetAbsEta) & (jet.pt >= self.minJetPt)
+        in_jet, trk_sel, category = select_tracks(
+            cand, self.minJetPt, self.maxJetAbsEta
+        )
         count(in_jet, "inSelectedJets")
-
-        # Track selection of fillJPHistosFromForest.C (trkProbCalibration);
-        # candidates without track details have trkPt = -1 and fail pt > 1
-        deta = pf.eta - jet.eta
-        dphi = (pf.phi - jet.phi + np.pi) % (2 * np.pi) - np.pi
-        trk_sel = (
-            in_jet
-            & (pf.numberOfHits >= 8)
-            & (pf.numberOfPixelHits >= 2)
-            & (pf.trkPt > 1.0)
-            & (pf.trkChi2 < 5.0)
-            & (abs(cand.dxyFromPV) < 0.2)
-            & (abs(cand.dzFromPV) < 17.0)
-            & (cand.btagDecayLenVal < 5.0)
-            & (abs(cand.btagJetDistVal) < 0.07)
-            & (np.sqrt(deta**2 + dphi**2) < 0.3)
-        )
         count(trk_sel, "passTrackSel")
-
-        category = assign_category(
-            pf.trkP,
-            abs(pf.trkEta),
-            pf.numberOfHits,
-            pf.numberOfPixelHits,
-            pf.trkChi2,
-            pf.lostInnerHits == -1,  # valid hit in the first pixel barrel layer
-        )
 
         variants = [("3d", cand.btagSip3dVal, cand.btagSip3dSig)]
         if has2d:

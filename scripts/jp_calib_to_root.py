@@ -26,12 +26,17 @@ N_CAT = 10
 
 
 def merge(outputs, pattern):
-    """Sum the per-dataset outputs whose names match the regex ``pattern``."""
+    """Sum the outputs whose dataset names match the regex ``pattern``.
+
+    ``outputs`` is a list of (dataset, output) pairs; the same dataset may
+    appear several times (one per batch job) and is summed.
+    """
     total, used = {}, []
-    for dataset, out in outputs.items():
+    for dataset, out in outputs:
         if pattern and not re.search(pattern, dataset):
             continue
-        used.append(dataset)
+        if dataset not in used:
+            used.append(dataset)
         for key in ("ipsig3d", "ipsig2d"):
             if key in out:
                 total[key] = total[key] + out[key] if key in total else out[key].copy()
@@ -39,7 +44,9 @@ def merge(outputs, pattern):
         for k, v in out.get("cutflow", {}).items():
             cf[k] = cf.get(k, 0.0) + v
     if not used:
-        raise SystemExit(f"no dataset matches '{pattern}' in {list(outputs)}")
+        raise SystemExit(
+            f"no dataset matches '{pattern}' in {sorted({d for d, _ in outputs})}"
+        )
     return total, used
 
 
@@ -64,7 +71,7 @@ def main():
         "--input",
         nargs="+",
         required=True,
-        help="coffea output file(s) of the JP_calib workflow",
+        help="coffea output file(s) of the JP_calib workflow (e.g. one per batch job)",
     )
     parser.add_argument(
         "-o", "--output", required=True, help="output name without extension"
@@ -76,12 +83,9 @@ def main():
     )
     args = parser.parse_args()
 
-    outputs = {}
+    outputs = []
     for name in args.input:
-        for dataset, out in load(name).items():
-            if dataset in outputs:
-                raise SystemExit(f"dataset {dataset} appears in more than one input")
-            outputs[dataset] = out
+        outputs.extend(load(name).items())
 
     total, used = merge(outputs, args.datasets)
     print("datasets merged:", ", ".join(used))
